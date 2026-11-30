@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sổ mừng cưới</title>
+<style>
+  :root{--bg:#faf6f2;--card:#fff;--text:#2b2220;--muted:#8a7b75;--accent:#b5384a;--line:#eadfd8}
+  @media (prefers-color-scheme:dark){:root{--bg:#1d1716;--card:#2a2120;--text:#f1e8e4;--muted:#a79691;--accent:#e0687a;--line:#3d302d}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:900px;margin:0 auto;padding:16px}
+  h1{font-size:22px;margin:8px 0 14px;color:var(--accent)}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .stat{flex:1;min-width:140px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  .stat small{color:var(--muted);display:block}
+  .stat b{font-size:20px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5}
+  input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+  #search{flex:1;min-width:180px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:9px 14px}
+  button:hover{border-color:var(--accent)}
+  button:disabled{opacity:.5;cursor:wait}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.danger{color:var(--accent)}
+  .tablebox{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line)}
+  th{background:var(--bg);color:var(--muted);font-weight:600;font-size:13px;user-select:none;cursor:pointer}
+  td.num,th.num{text-align:right}
+  td.stt{color:var(--muted);width:56px}
+  td.act{width:110px;text-align:right;white-space:nowrap}
+  td.act button{padding:4px 9px;font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .empty{padding:30px;text-align:center;color:var(--muted)}
+  dialog{border:none;border-radius:14px;padding:20px;width:min(92vw,460px);background:var(--card);color:var(--text)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog h2{margin:0 0 12px;font-size:18px}
+  dialog label{display:block;margin:10px 0 4px;color:var(--muted);font-size:13px}
+  dialog input{width:100%}
+  .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .chips button{padding:3px 10px;font-size:13px}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💌 Sổ mừng cưới</h1>
+
+  <div class="stats">
+    <div class="stat"><small>Số người</small><b id="sCount">…</b></div>
+    <div class="stat"><small>Tổng tiền mừng (nghìn)</small><b id="sTotal">…</b></div>
+    <div class="stat"><small id="sFilterLabel">Đang hiển thị</small><b id="sShown">…</b></div>
+  </div>
+
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Tìm tên, xóm, số tiền… (không cần gõ dấu)">
+    <button class="primary" id="btnAdd">+ Thêm</button>
+    <button id="btnReload">↻ Tải lại</button>
+    <button id="btnCsv">Tải CSV</button>
+  </div>
+
+  <div class="tablebox">
+    <table>
+      <thead>
+        <tr>
+          <th data-k="order">STT</th>
+          <th data-k="name">Họ tên / ghi chú <span id="ar-name"></span></th>
+          <th data-k="amount" class="num">Số tiền (nghìn) <span id="ar-amount"></span></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty" id="empty">Đang tải dữ liệu…</div>
+  </div>
+</div>
+
+<!-- Thêm / sửa -->
+<dialog id="dlgEdit">
+  <h2 id="editTitle">Thêm người mừng</h2>
+  <label for="fName">Họ tên / ghi chú</label>
+  <input id="fName" autocomplete="off">
+  <label for="fAmount">Số tiền (nghìn đồng)</label>
+  <input id="fAmount" type="number" min="0" step="100" inputmode="numeric">
+  <div class="chips">
+    <button type="button" data-v="200">200</button>
+    <button type="button" data-v="300">300</button>
+    <button type="button" data-v="500">500</button>
+    <button type="button" data-v="1000">1000</button>
+    <button type="button" data-v="2000">2000</button>
+  </div>
+  <div class="row">
+    <button id="editCancel">Hủy</button>
+    <button class="primary" id="editSave">Lưu</button>
+  </div>
+</dialog>
+
+<!-- Mật khẩu -->
+<dialog id="dlgPw">
+  <h2>Nhập mật khẩu</h2>
+  <label for="fPw">Mật khẩu đã đặt trong Apps Script</label>
+  <input id="fPw" type="password" autocomplete="current-password">
+  <div class="row"><button class="primary" id="pwOk">Vào</button></div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+// ====== DÁN LINK WEB APP (kết thúc bằng /exec) VÀO ĐÂY ======
+const API_URL = 'https://script.google.com/macros/s/AKfycbyFF89kJ-DeNf2OOpKN1kSBeXBV8QrC8CKKjlCnPZ98qVv7AHWDNOIYRFxll1VihuKg/exec';
+
+const PW_KEY = 'so-mung-cuoi-pw';
+let pw = localStorage.getItem(PW_KEY) || '';
+let items = [];
+let sort = {k:'order', dir:1};
+let editingId = null;
+
+const $ = s => document.querySelector(s);
+const fmt = n => n.toLocaleString('vi-VN');
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+
+function toast(msg, ms=2200){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(()=>t.classList.remove('show'), ms);
+}
+
+/* ---------- Gọi API ---------- */
+async function callApi(body){
+  const opt = body
+    ? {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({...body, pw})}
+    : {};
+  const url = body ? API_URL : API_URL + '?pw=' + encodeURIComponent(pw) + '&t=' + Date.now();
+  const r = await fetch(url, opt);
+  const j = await r.json();
+  if(j.error === 'unauthorized'){ askPw(); throw new Error('Sai mật khẩu'); }
+  if(j.error) throw new Error(j.error);
+  return j;
+}
+
+async function loadAll(){
+  if(!API_URL.startsWith('http')){
+    $('#empty').textContent = 'Chưa dán link Web App vào biến API_URL trong index.html';
+    return;
+  }
+  if(!pw){ askPw(); return; }
+  $('#empty').hidden = false; $('#empty').textContent = 'Đang tải dữ liệu…';
+  try{
+    const j = await callApi();
+    items = j.items; render();
+  }catch(e){
+    $('#empty').hidden = false;
+    $('#empty').textContent = 'Lỗi tải dữ liệu: ' + e.message;
+  }
+}
+
+function askPw(){
+  $('#fPw').value = '';
+  if(!$('#dlgPw').open) $('#dlgPw').showModal();
+}
+$('#dlgPw').addEventListener('cancel', e=>e.preventDefault());
+function submitPw(){
+  pw = $('#fPw').value;
+  localStorage.setItem(PW_KEY, pw);
+  $('#dlgPw').close();
+  loadAll();
+}
+$('#pwOk').onclick = submitPw;
+$('#fPw').addEventListener('keydown', e=>{ if(e.key==='Enter') submitPw(); });
+
+/* ---------- Hiển thị ---------- */
+function render(){
+  const q = norm($('#search').value.trim());
+  let rows = items.map((it,i)=>({...it, order:i+1}));
+  if(q) rows = rows.filter(r => norm(r.name).includes(q) || String(r.amount).includes(q));
+
+  rows.sort((a,b)=>{
+    const c = sort.k==='name' ? a.name.localeCompare(b.name,'vi') : a[sort.k]-b[sort.k];
+    return (c || a.order-b.order) * sort.dir;
+  });
+
+  $('#tbody').innerHTML = rows.map(r => `
+    <tr>
+      <td class="stt">${r.order}</td>
+      <td>${esc(r.name)}</td>
+      <td class="num"><b>${fmt(r.amount)}</b></td>
+      <td class="act">
+        <button data-edit="${r.id}">Sửa</button>
+        <button class="danger" data-del="${r.id}">Xóa</button>
+      </td>
+    </tr>`).join('');
+  $('#empty').hidden = rows.length > 0;
+  $('#empty').textContent = 'Không có kết quả.';
+
+  const total = items.reduce((s,i)=>s+i.amount,0);
+  $('#sCount').textContent = fmt(items.length);
+  $('#sTotal').textContent = fmt(total);
+  $('#sFilterLabel').textContent = q ? 'Kết quả tìm kiếm' : 'Đang hiển thị';
+  $('#sShown').textContent = `${fmt(rows.length)} người · ${fmt(rows.reduce((s,i)=>s+i.amount,0))}`;
+  $('#ar-name').textContent = sort.k==='name' ? (sort.dir>0?'▲':'▼') : '';
+  $('#ar-amount').textContent = sort.k==='amount' ? (sort.dir>0?'▲':'▼') : '';
+}
+
+/* ---------- Thêm / sửa / xóa ---------- */
+function openEdit(id){
+  editingId = id || null;
+  const it = items.find(i=>i.id===id);
+  $('#editTitle').textContent = it ? 'Sửa thông tin' : 'Thêm người mừng';
+  $('#fName').value = it ? it.name : '';
+  $('#fAmount').value = it ? it.amount : '';
+  $('#dlgEdit').showModal();
+  setTimeout(()=>$('#fName').focus(), 50);
+}
+
+async function saveEdit(){
+  const name = $('#fName').value.trim();
+  const amount = parseInt($('#fAmount').value, 10);
+  if(!name){ toast('Nhập tên đã nhé'); $('#fName').focus(); return; }
+  if(isNaN(amount) || amount < 0){ toast('Số tiền chưa đúng'); $('#fAmount').focus(); return; }
+
+  const btn = $('#editSave'); btn.disabled = true; btn.textContent = 'Đang lưu…';
+  try{
+    if(editingId){
+      await callApi({action:'update', id:editingId, name, amount});
+      const it = items.find(i=>i.id===editingId); it.name = name; it.amount = amount;
+      toast('Đã cập nhật vào Google Sheet');
+    }else{
+      const j = await callApi({action:'add', name, amount});
+      items.push(j.item);
+      toast('Đã thêm vào Google Sheet');
+    }
+    render(); $('#dlgEdit').close();
+  }catch(e){ toast('Lỗi: ' + e.message, 3500); }
+  finally{ btn.disabled = false; btn.textContent = 'Lưu'; }
+}
+
+async function del(id, btn){
+  const it = items.find(i=>i.id===id);
+  if(!it || !confirm(`Xóa "${it.name}" (${it.amount})?`)) return;
+  btn.disabled = true; btn.textContent = '…';
+  try{
+    await callApi({action:'delete', id});
+    items = items.filter(i=>i.id!==id);
+    render(); toast('Đã xóa khỏi Google Sheet');
+  }catch(e){ toast('Lỗi: ' + e.message, 3500); btn.disabled = false; btn.textContent = 'Xóa'; }
+}
+
+function downloadCsv(){
+  const csv = '\uFEFF' + 'Họ tên,Số tiền (nghìn)\n' +
+    items.map(i=>`"${i.name.replace(/"/g,'""')}",${i.amount}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download = 'so-mung-cuoi.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ---------- Sự kiện ---------- */
+$('#search').addEventListener('input', render);
+$('#btnAdd').onclick = ()=>openEdit();
+$('#btnReload').onclick = loadAll;
+$('#btnCsv').onclick = downloadCsv;
+$('#editCancel').onclick = ()=>$('#dlgEdit').close();
+$('#editSave').onclick = saveEdit;
+$('#dlgEdit').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); saveEdit(); }});
+document.querySelectorAll('.chips button').forEach(b=> b.onclick = ()=>{ $('#fAmount').value = b.dataset.v; });
+$('#tbody').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.edit) openEdit(b.dataset.edit);
+  if(b.dataset.del) del(b.dataset.del, b);
+});
+document.querySelectorAll('th[data-k]').forEach(th=> th.onclick = ()=>{
+  const k = th.dataset.k;
+  sort = sort.k===k ? {k, dir:-sort.dir} : {k, dir:1};
+  render();
+});
+
+loadAll();
+</script>
+</body>
+</html>
